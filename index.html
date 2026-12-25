@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICKAM’S Commandes</title>
+<meta name="claude:search" content="Page en français pour créer des QR codes de table à partir d’un menu de restaurant. Le client choisit ses articles et envoie sa commande sur WhatsApp.">
+<style>
+:root{color-scheme:light;--bg:#f1f8f5;--card:#fff;--ink:#0f2b25;--main:#08705a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0a1c18;--card:#12302a;--ink:#eefaf6;--main:#4fd1ad}}
+body{margin:0 auto;max-width:440px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{color:var(--main);margin:0 0 10px}
+button,input,textarea{box-sizing:border-box;font:inherit;border:1px solid var(--main);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink)}
+input,textarea{width:100%;margin:6px 0 12px}
+.fort{background:#ffc53d;color:#17163a;border:0}
+.l{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:10px;margin:8px 0}
+.l span:last-child{white-space:nowrap}
+img{display:block;max-width:100%;background:#fff;margin-top:12px}
+figure{margin:16px 0;break-inside:avoid}
+@media print{body{background:#fff;color:#000}h1,label,button,#info{display:none}}
+</style>
+<h1 id="titre">ICKAM’S</h1>
+
+<section id="patron" hidden>
+<label>Nom du restaurant<input id="nom"></label>
+<label>Numéro WhatsApp du restaurant<input id="tel" type="tel" placeholder="06 000 00 00"></label>
+<label>Menu : une ligne par article, avec le nom, « : » puis votre prix
+<textarea id="carte" rows="12" placeholder="Nom de l’article : prix"></textarea></label>
+<label>Nombre de tables<input id="num" type="number" min="1" max="100" value="20"></label>
+<label>Adresse de cette page en ligne<input id="adresse" placeholder="https://..."></label>
+<button class="fort" id="creer">Créer les QR codes</button>
+<p id="info"></p><div id="qr"></div>
+</section>
+
+<section id="client" hidden>
+<div id="menu"></div>
+<h2 id="total"></h2>
+<button class="fort" id="commander">Envoyer la commande sur WhatsApp</button>
+<p id="msg"></p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const coder=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
+const decoder=t=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0))));
+function el(t,txt,cl){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cl)e.className=cl;return e}
+function patron(){
+$('#patron').hidden=false;
+if(location.hostname.endsWith('.github.io'))$('#adresse').value=location.origin+location.pathname;
+$('#creer').onclick=()=>{
+const info=$('#info'),z=$('#qr');z.textContent='';
+const nom=$('#nom').value.trim(),adr=$('#adresse').value.trim().split('#')[0];
+let tel=$('#tel').value.replace(/\D/g,'').replace(/^00/,'');if(tel.startsWith('0'))tel='242'+tel;
+const lignes=$('#carte').value.split('\n').filter(x=>x.trim());
+const plats=lignes.map(x=>{const i=x.lastIndexOf(':');return[x.slice(0,i).trim(),Number(x.slice(i+1).replace(/\D/g,''))]});
+if(!nom||tel.length<11){info.textContent='Écrivez le nom et un numéro WhatsApp complet.';return}
+if(!plats.length||lignes.some(x=>!x.includes(':'))||plats.some(p=>!p[0]||!p[1])){info.textContent='Chaque ligne doit avoir un nom, « : » et un prix.';return}
+if(!adr.startsWith('https://')){info.textContent='Mettez d’abord la page en ligne, puis collez son adresse (https://).';return}
+if(typeof qrcode==='undefined'){info.textContent='Connectez-vous à internet, puis rouvrez la page.';return}
+const n=Math.floor(Number($('#num').value));
+if(!(n>=1&&n<=100)){info.textContent='Choisissez entre 1 et 100 tables.';return}
+try{for(let t=1;t<=n;t++){const q=qrcode(0,'L');q.addData(adr+'#'+coder({n:nom,w:tel,t,p:plats}));q.make();
+const f=el('figure'),img=new Image();img.src=q.createDataURL(5,20);img.alt='QR code table '+t;
+f.append(el('h2',nom+', table '+t),img);z.append(f)}
+info.textContent=n+' QR codes créés, un par table. Scannez-en un pour vérifier, puis imprimez la page.';
+}catch(e){z.textContent='';info.textContent='Le menu est trop long. Raccourcissez-le.'}};
+}
+function client(d){
+$('#client').hidden=false;$('#titre').textContent=d.n+', table '+d.t;
+const q=d.p.map(()=>0);
+const somme=()=>d.p.reduce((s,p,i)=>s+p[1]*q[i],0);
+function menu(){const z=$('#menu');z.textContent='';
+d.p.forEach((p,i)=>{const l=el('div',null,'l'),b=el('span'),m=el('button','−'),a=el('button','+');
+m.onclick=()=>{if(q[i])q[i]--;menu()};a.onclick=()=>{q[i]++;menu()};
+b.append(m,' '+q[i]+' ',a);l.append(el('span',p[0]+' : '+p[1]+' F'),b);z.append(l)});
+$('#total').textContent='Total : '+somme()+' F'}
+$('#commander').onclick=()=>{
+const choix=d.p.map((p,i)=>q[i]?q[i]+' x '+p[0]:null).filter(Boolean);
+if(!choix.length){$('#msg').textContent='Choisissez au moins un article.';return}
+$('#msg').textContent='Dans WhatsApp, appuyez sur « Envoyer » pour confirmer.';
+window.open('https://wa.me/'+d.w+'?text='+encodeURIComponent('Commande, table '+d.t+'\n'+choix.join('\n')+'\nTotal : '+somme()+' F'),'_blank','noopener')};
+menu();
+}
+addEventListener('hashchange',()=>location.reload());
+if(location.hash.length>1){try{client(decoder(location.hash.slice(1)))}catch(e){$('#titre').textContent='QR code illisible. Appelez le serveur.'}}else patron();
+</script>
+</html>
